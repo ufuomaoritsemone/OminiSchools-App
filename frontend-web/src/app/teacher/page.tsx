@@ -27,10 +27,32 @@ interface StudyNote {
   resources?: { type: string; title: string; url: string }[];
 }
 
+interface QuizItem {
+  id: string;
+  title: string;
+  description?: string;
+  google_form_url?: string;
+  google_responder_url?: string;
+  total_points: number;
+  created_at: string;
+}
+
 export default function TeacherDashboard() {
   const [assignments, setAssignments] = useState<Assignment[]>([
     { id: "1", title: "Algebra Midterm Review", dueDate: "2026-07-20", class: "Grade 10 - Mathematics" },
     { id: "2", title: "Chemistry Lab Report 3", dueDate: "2026-07-24", class: "Grade 11 - Science" }
+  ]);
+
+  const [quizzes, setQuizzes] = useState<QuizItem[]>([
+    {
+      id: "mock-q-1",
+      title: "Newton's Laws & Kinematics Quiz",
+      description: "Auto-graded test generated via Google Forms API",
+      google_form_url: "https://docs.google.com/forms",
+      google_responder_url: "https://docs.google.com/forms",
+      total_points: 50,
+      created_at: new Date().toISOString()
+    }
   ]);
 
   const [notes, setNotes] = useState<StudyNote[]>([
@@ -47,7 +69,7 @@ export default function TeacherDashboard() {
   ]);
 
   const [className] = useState("Grade 10 - Mathematics");
-  const [activeMainTab, setActiveMainTab] = useState<"coursework" | "notes">("coursework");
+  const [activeMainTab, setActiveMainTab] = useState<"coursework" | "notes" | "quizzes">("coursework");
 
   // Google Classroom Integration States
   const [isGoogleConnected, setIsGoogleConnected] = useState(false);
@@ -63,6 +85,7 @@ export default function TeacherDashboard() {
     handleOAuthCallback();
     fetchNotes();
     fetchAssignments();
+    fetchQuizzes();
   }, []);
 
   const fetchNotes = async () => {
@@ -105,6 +128,42 @@ export default function TeacherDashboard() {
     } catch (e) {
       // offline fallback
     }
+  };
+
+  const fetchQuizzes = async () => {
+    try {
+      const data = await api.get("/google-forms/class/33333333-3333-3333-3333-333333333333");
+      if (data && data.length > 0) {
+        setQuizzes(data);
+      }
+    } catch (e) {
+      // fallback
+    }
+  };
+
+  const handleProvisionGoogleCourse = async () => {
+    setSyncStatus("Provisioning Google Classroom Course...");
+    try {
+      const res = await api.post("/google-classroom/create-course", {
+        classId: "33333333-3333-3333-3333-333333333333"
+      });
+      setSyncStatus(`Google Course Provisioned! ID: ${res.googleCourseId}`);
+      checkGoogleConnection();
+    } catch (err: any) {
+      setSyncStatus(err.message || "Failed to provision course.");
+    }
+    setTimeout(() => setSyncStatus(""), 4000);
+  };
+
+  const handleSyncQuizScores = async (quizId: string) => {
+    setSyncStatus("Syncing Google Forms Quiz Scores...");
+    try {
+      const res = await api.post(`/google-forms/quizzes/${quizId}/sync-grades`, {});
+      setSyncStatus(`Quiz Scores Synced! Grades updated: ${res.gradesSynced}`);
+    } catch (err: any) {
+      setSyncStatus(err.message || "Scores sync failed.");
+    }
+    setTimeout(() => setSyncStatus(""), 4000);
   };
 
   const checkGoogleConnection = async () => {
@@ -333,6 +392,17 @@ export default function TeacherDashboard() {
                   )}
                 </button>
                 <button
+                  onClick={() => setActiveMainTab("quizzes")}
+                  className={`text-lg font-bold transition-colors pb-1 relative ${
+                    activeMainTab === "quizzes" ? "text-white font-black" : "text-gray-500 hover:text-white"
+                  }`}
+                >
+                  Quizzes & Tests (Forms)
+                  {activeMainTab === "quizzes" && (
+                    <div className="absolute bottom-0 left-0 w-full h-0.5 bg-emerald-500"></div>
+                  )}
+                </button>
+                <button
                   onClick={() => setActiveMainTab("notes")}
                   className={`text-lg font-bold transition-colors pb-1 relative ${
                     activeMainTab === "notes" ? "text-white font-black" : "text-gray-500 hover:text-white"
@@ -345,11 +415,19 @@ export default function TeacherDashboard() {
                 </button>
               </div>
 
-              {isGoogleConnected && activeMainTab === "coursework" && (
-                <span className="px-3 py-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] rounded-full font-semibold flex items-center gap-1.5 animate-pulse">
-                  🟢 Google Synced
-                </span>
-              )}
+              <div className="flex items-center gap-2">
+                <a
+                  href="/teacher/create-quiz"
+                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg transition-all flex items-center gap-1 shadow-md"
+                >
+                  <span>📝</span> Create Quiz (Google Form)
+                </a>
+                {isGoogleConnected && activeMainTab === "coursework" && (
+                  <span className="px-3 py-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] rounded-full font-semibold flex items-center gap-1.5 animate-pulse">
+                    🟢 Google Synced
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Assignments View */}
@@ -389,6 +467,58 @@ export default function TeacherDashboard() {
                     </div>
                   </div>
                 ))}
+              </div>
+            ) : activeMainTab === "quizzes" ? (
+              // Quizzes & Google Forms View
+              <div className="flex flex-col gap-3">
+                {quizzes.length === 0 ? (
+                  <p className="text-xs text-gray-500 py-6 text-center">No quizzes created yet. Click "Create Quiz (Google Form)" above!</p>
+                ) : (
+                  quizzes.map((quiz) => (
+                    <div key={quiz.id} className="glass-card p-4 rounded-xl flex items-center justify-between border border-emerald-500/20 hover:border-emerald-500/40 transition-all">
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-white">📑 {quiz.title}</span>
+                          <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                            {quiz.total_points} Points
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-400">{quiz.description || 'Auto-graded Google Form quiz test.'}</p>
+                        {quiz.google_responder_url && (
+                          <div className="flex items-center gap-3 pt-1">
+                            <a
+                              href={quiz.google_responder_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[10px] text-emerald-400 hover:text-emerald-300 font-semibold underline flex items-center gap-1"
+                            >
+                              <span>📝</span> Student Test Link
+                            </a>
+                            {quiz.google_form_url && (
+                              <a
+                                href={quiz.google_form_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[10px] text-gray-400 hover:text-gray-200 font-semibold underline flex items-center gap-1"
+                              >
+                                <span>✏️</span> Google Form Editor
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={() => handleSyncQuizScores(quiz.id)}
+                          className="bg-emerald-600/30 hover:bg-emerald-600/50 border border-emerald-500/40 text-emerald-200 text-xs px-3 py-2 rounded-lg transition-colors font-bold flex items-center gap-1.5"
+                        >
+                          <span>🔄</span> Sync Quiz Scores
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             ) : (
               // Study Notes View
@@ -473,6 +603,13 @@ export default function TeacherDashboard() {
                       Disconnect
                     </button>
                   </div>
+
+                  <button
+                    onClick={handleProvisionGoogleCourse}
+                    className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold py-2.5 px-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2"
+                  >
+                    <span>➕</span> Provision Google Course
+                  </button>
 
                   <div className="flex flex-col gap-2">
                     <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Link Class Course</label>

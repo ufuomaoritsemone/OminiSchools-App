@@ -216,4 +216,29 @@ CREATE TABLE syllabus_events (
 CREATE INDEX idx_syllabus_events_class ON syllabus_events(class_id);
 CREATE INDEX idx_syllabus_events_date ON syllabus_events(scheduled_date);
 
+-- 14. Quizzes / Google Forms Table
+CREATE TABLE quizzes (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    school_id UUID NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+    class_id UUID NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    teacher_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    assignment_id UUID REFERENCES assignments(id) ON DELETE SET NULL,
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+    google_form_id VARCHAR(255) UNIQUE,
+    google_form_url VARCHAR(2083),
+    google_responder_url VARCHAR(2083),
+    is_quiz BOOLEAN DEFAULT true,
+    total_points INT DEFAULT 100,
+    due_date TIMESTAMP WITH TIME ZONE,
+    questions JSONB DEFAULT '[]'::jsonb,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_quizzes_class ON quizzes(class_id);
+CREATE INDEX idx_quizzes_teacher ON quizzes(teacher_id);
+CREATE INDEX idx_quizzes_google_form ON quizzes(google_form_id);
+
+
 

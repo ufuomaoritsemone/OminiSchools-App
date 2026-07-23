@@ -79,4 +79,22 @@ export class GoogleClassroomController {
     const userId = this.getUserIdFromHeader(authHeader);
     return this.service.syncGrades(body.assignmentId, userId);
   }
+
+  @Post('create-course')
+  async createCourse(
+    @Headers('authorization') authHeader: string,
+    @Body() body: { classId: string },
+  ) {
+    const userId = this.getUserIdFromHeader(authHeader);
+    return this.service.createCourse(userId, body.classId);
+  }
+
+  @Post('announcement')
+  async postAnnouncement(
+    @Headers('authorization') authHeader: string,
+    @Body() body: { classId: string; text: string },
+  ) {
+    const userId = this.getUserIdFromHeader(authHeader);
+    return this.service.postAnnouncement(userId, body.classId, body.text);
+  }
 }

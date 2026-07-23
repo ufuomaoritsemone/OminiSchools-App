@@ -65,9 +65,12 @@ export class GoogleClassroomService {
     return oauth2Client.generateAuthUrl({
       access_type: 'offline',
       scope: [
-        'https://www.googleapis.com/auth/classroom.courses.readonly',
-        'https://www.googleapis.com/auth/classroom.rosters.readonly',
+        'https://www.googleapis.com/auth/classroom.courses',
+        'https://www.googleapis.com/auth/classroom.announcements',
+        'https://www.googleapis.com/auth/classroom.rosters',
         'https://www.googleapis.com/auth/classroom.coursework.students',
+        'https://www.googleapis.com/auth/forms.body',
+        'https://www.googleapis.com/auth/forms.responses.readonly',
         'https://www.googleapis.com/auth/calendar.events',
         'https://www.googleapis.com/auth/userinfo.email',
         'https://www.googleapis.com/auth/userinfo.profile',
@@ -156,6 +159,80 @@ export class GoogleClassroomService {
       throw new BadRequestException('Class not found');
     }
     return result.rows[0];
+  }
+
+  // Create a new Google Classroom Course for an existing OminiSchools class
+  async createCourse(userId: string, classId: string) {
+    const classResult = await this.db.query('SELECT * FROM classes WHERE id = $1', [classId]);
+    if (classResult.rows.length === 0) {
+      throw new BadRequestException('Class not found');
+    }
+    const classRecord = classResult.rows[0];
+
+    let googleCourseId = '';
+    if (this.clientId === 'mock-client-id') {
+      googleCourseId = 'gc-mock-course-' + Math.random().toString(36).substring(2, 8);
+    } else {
+      try {
+        const auth = await this.getAuthenticatedClient(userId);
+        const classroom = google.classroom({ version: 'v1', auth });
+        const res = await classroom.courses.create({
+          requestBody: {
+            name: `${classRecord.name} (${classRecord.term})`,
+            section: classRecord.grade_level,
+            descriptionHeading: 'OminiSchools Integrated Course',
+            ownerId: 'me',
+            courseState: 'PROVISIONED',
+          },
+        });
+        googleCourseId = res.data.id || '';
+      } catch (err) {
+        console.error('Failed to create course in Google Classroom:', err);
+        throw new BadRequestException('Failed to provision Google Classroom course');
+      }
+    }
+
+    const updateRes = await this.db.query(
+      'UPDATE classes SET google_course_id = $1 WHERE id = $2 RETURNING *',
+      [googleCourseId, classId],
+    );
+    return {
+      success: true,
+      googleCourseId,
+      class: updateRes.rows[0],
+    };
+  }
+
+  // Post announcement to Google Classroom stream
+  async postAnnouncement(userId: string, classId: string, text: string) {
+    const classResult = await this.db.query('SELECT * FROM classes WHERE id = $1', [classId]);
+    if (classResult.rows.length === 0) {
+      throw new BadRequestException('Class not found');
+    }
+    const classRecord = classResult.rows[0];
+    if (!classRecord.google_course_id) {
+      throw new BadRequestException('Class is not linked to Google Classroom');
+    }
+
+    if (this.clientId === 'mock-client-id') {
+      return { success: true, announcementId: 'mock-announcement-' + Date.now() };
+    }
+
+    try {
+      const auth = await this.getAuthenticatedClient(userId);
+      const classroom = google.classroom({ version: 'v1', auth });
+      const res = await classroom.courses.announcements.create({
+        courseId: classRecord.google_course_id,
+        requestBody: {
+          text,
+          state: 'PUBLISHED',
+        },
+      });
+      return { success: true, announcementId: res.data.id };
+    } catch (err) {
+      console.error('Failed to post announcement to Google Classroom:', err);
+      throw new BadRequestException('Failed to post announcement');
+    }
   }
 
   // Sync class roster from Google Classroom

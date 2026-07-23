@@ -8,6 +8,7 @@ import { GoogleClassroomModule } from './google-classroom/google-classroom.modul
 import { AssignmentsModule } from './assignments/assignments.module';
 import { ClassNotesModule } from './class-notes/class-notes.module';
 import { CalendarModule } from './calendar/calendar.module';
+import { GoogleFormsModule } from './google-forms/google-forms.module';
 import { TenantMiddleware } from './common/middleware/tenant.middleware';
 
 @Module({
@@ -18,6 +19,7 @@ import { TenantMiddleware } from './common/middleware/tenant.middleware';
     AuthModule,
     ClassesModule,
     GoogleClassroomModule,
+    GoogleFormsModule,
     AssignmentsModule,
     ClassNotesModule,
     CalendarModule,

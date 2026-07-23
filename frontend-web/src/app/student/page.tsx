@@ -38,9 +38,30 @@ interface StudyNote {
   resources?: Resource[];
 }
 
+interface StudentQuiz {
+  id: string;
+  title: string;
+  description?: string;
+  google_responder_url?: string;
+  total_points: number;
+  due_date?: string;
+}
+
 export default function StudentDashboard() {
-  const [activeTab, setActiveTab] = useState<"coursework" | "notes">("coursework");
+  const [activeTab, setActiveTab] = useState<"coursework" | "notes" | "quizzes">("coursework");
   const [selectedNote, setSelectedNote] = useState<StudyNote | null>(null);
+  const [activeQuizModal, setActiveQuizModal] = useState<StudentQuiz | null>(null);
+
+  const [quizzes, setQuizzes] = useState<StudentQuiz[]>([
+    {
+      id: "mock-q-1",
+      title: "Newton's Laws & Kinematics Quiz",
+      description: "Auto-graded test generated via Google Forms API",
+      google_responder_url: "https://docs.google.com/forms",
+      total_points: 50,
+      due_date: "2026-08-01"
+    }
+  ]);
 
   const [merits] = useState<Merit[]>([
     { id: "1", title: "Outstanding Collaborator", points: 5, description: "Awarded by Mr. Smith for exceptional teamwork during the physics group experiment." },
@@ -87,7 +108,19 @@ export default function StudentDashboard() {
 
   useEffect(() => {
     fetchNotes();
+    fetchQuizzes();
   }, []);
+
+  const fetchQuizzes = async () => {
+    try {
+      const data = await api.get("/google-forms/class/33333333-3333-3333-3333-333333333333");
+      if (data && data.length > 0) {
+        setQuizzes(data);
+      }
+    } catch (e) {
+      // fallback
+    }
+  };
 
   const fetchNotes = async () => {
     try {
@@ -178,6 +211,17 @@ export default function StudentDashboard() {
                 My Academic Coursework
                 {activeTab === "coursework" && (
                   <div className="absolute bottom-0 left-0 w-full h-0.5 bg-primary"></div>
+                )}
+              </button>
+              <button
+                onClick={() => setActiveTab("quizzes")}
+                className={`text-lg font-bold transition-colors pb-1 relative ${
+                  activeTab === "quizzes" ? "text-white font-black" : "text-gray-500 hover:text-white"
+                }`}
+              >
+                Quizzes & Tests (Forms)
+                {activeTab === "quizzes" && (
+                  <div className="absolute bottom-0 left-0 w-full h-0.5 bg-emerald-500"></div>
                 )}
               </button>
               <button
@@ -272,6 +316,36 @@ export default function StudentDashboard() {
 
                   </div>
                 ))}
+              </div>
+            ) : activeTab === "quizzes" ? (
+              // QUIZZES & GOOGLE FORMS VIEW
+              <div className="flex flex-col gap-3">
+                {quizzes.length === 0 ? (
+                  <p className="text-xs text-gray-500 py-6 text-center">No assigned quizzes available right now.</p>
+                ) : (
+                  quizzes.map((quiz) => (
+                    <div key={quiz.id} className="glass-card p-5 rounded-xl flex items-center justify-between border border-emerald-500/20 hover:border-emerald-500/40 transition-all">
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-white">📑 {quiz.title}</span>
+                          <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                            {quiz.total_points} Points
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-400">{quiz.description || 'Auto-graded Google Forms Quiz Test'}</p>
+                      </div>
+
+                      <div>
+                        <button
+                          onClick={() => setActiveQuizModal(quiz)}
+                          className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs rounded-xl shadow-lg transition-all flex items-center gap-2"
+                        >
+                          <span>✍️</span> Take Test / Quiz
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             ) : (
               // STUDY NOTES LIST VIEW
@@ -412,6 +486,53 @@ export default function StudentDashboard() {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* EMBEDDED GOOGLE FORMS QUIZ TEST MODAL */}
+      {activeQuizModal && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-50 p-4">
+          <div className="glass-panel max-w-4xl w-full h-[85vh] p-6 rounded-3xl flex flex-col border border-emerald-500/30 relative shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between pb-4 border-b border-gray-800">
+              <div>
+                <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">Google Forms Integrated Quiz</span>
+                <h2 className="text-xl font-bold text-white mt-0.5">{activeQuizModal.title}</h2>
+              </div>
+
+              <div className="flex items-center gap-3">
+                {activeQuizModal.google_responder_url && (
+                  <a
+                    href={activeQuizModal.google_responder_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-all"
+                  >
+                    Open Full Form ↗
+                  </a>
+                )}
+                <button 
+                  onClick={() => setActiveQuizModal(null)}
+                  className="text-gray-400 hover:text-white text-xs font-bold bg-white/10 px-3 py-1.5 rounded-xl"
+                >
+                  Close Test
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 pt-4 overflow-hidden rounded-2xl">
+              {activeQuizModal.google_responder_url ? (
+                <iframe
+                  src={activeQuizModal.google_responder_url}
+                  className="w-full h-full rounded-2xl border-0 bg-white"
+                  title={activeQuizModal.title}
+                />
+              ) : (
+                <div className="flex items-center justify-center h-full text-gray-400 text-sm">
+                  Test link unavailable.
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
